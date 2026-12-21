@@ -1,0 +1,8 @@
+- insert:
+    - id: task-agents
+      name: dsh-opencode-task-agents
+      config:
+        toolName: task
+        wait: true
+        maxWaitMs: 0
+        waitForDescendants: true

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Task agents & subagent cards",
+    "description": "opencode-style subagent organization in one plugin: markdown agent definitions, a task tool that names each agent with its description, a parent that waits for the result, and inline cards for every subagent run in the chat.",
+    "detail": "docs/DETAIL.md"
+  }
+}
