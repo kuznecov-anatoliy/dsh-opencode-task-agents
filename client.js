@@ -24,13 +24,13 @@ window.__ModuleLoader__.load({
     const FALLBACK = {
       ru: {
         delegating: 'делегирует…', running: 'работает', done: 'готово', failed: 'ошибка',
-        stopped: 'остановлен', started: 'запущен', task: 'Задача', prompt: 'Промпт',
+        stopped: 'остановлен', started: 'запущен', task: 'Задача', prompt: 'Промпт', message: 'Сообщение',
         result: 'Результат', error: 'Ошибка', model: 'Модель', session: 'Сессия субагента',
         open: 'Открыть', details: 'Подробности',
       },
       en: {
         delegating: 'delegating…', running: 'working', done: 'finished', failed: 'failed',
-        stopped: 'stopped', started: 'started', task: 'Task', prompt: 'Prompt',
+        stopped: 'stopped', started: 'started', task: 'Task', prompt: 'Prompt', message: 'Message',
         result: 'Result', error: 'Error', model: 'Model', session: 'Subagent session',
         open: 'Open', details: 'Details',
       },
@@ -308,8 +308,11 @@ window.__ModuleLoader__.load({
         const list = useSessionsList(ctx)
         const args = block && block.args
         const argName = textArg(args, 'name')
+        // A ping continues an existing agent instead of spawning a new one.
+        const pinging = toolName === 'send_message' || toolName === 'session_send_message'
+        const targetAgent = pinging ? textArg(args, 'agent') : undefined
         const preset = textArg(args, 'agent_preset') ?? textArg(args, 'subagent_type')
-        const prompt = textArg(args, 'prompt') ?? ''
+        const prompt = textArg(args, 'prompt') ?? textArg(args, 'message') ?? ''
         const description = textArg(args, 'description') ?? firstLine(prompt)
         const provider = textArg(args, 'provider')
         const model = textArg(args, 'model')
@@ -322,7 +325,7 @@ window.__ModuleLoader__.load({
         // parent catalog stores only the sibling-local segment. The result
         // metadata is authoritative: an argument name can be stale when a
         // name is reused or uniquified.
-        const rawName = resultName ?? argName
+        const rawName = pinging ? targetAgent : resultName ?? argName
         const named = typeof rawName === 'string' ? rawName.split('/').pop() : rawName
         const callTime = block && typeof block.time === 'number' ? block.time : undefined
         // A name can be reused across runs, so several catalog entries may
@@ -347,6 +350,7 @@ window.__ModuleLoader__.load({
         // The agent type is the identity worth coloring and naming; a call that
         // names no type is a general-purpose agent, not the child instance name.
         const agentName = preset
+          ?? targetAgent
           ?? (toolName === 'subagent_fork' ? 'Fork' : 'General')
         const color = colorFor(agentName, colorScheme !== 'light')
         const child = entry && list && list.byId ? list.byId[entry.id] : undefined
@@ -358,22 +362,29 @@ window.__ModuleLoader__.load({
           && ((child && child.running === true) || Boolean(timing && timing.active))
         const failed = Boolean(block && block.kind === 'tool-result' && block.isError)
         const callRunning = !block || block.kind !== 'tool-result'
+        // A re-ping starts a new child turn after a spawn call settled: that
+        // activity belongs to the ping's own card, so the spawn card stays done.
+        const laterRun = !pinging && childRunning
+          && block !== undefined && block.kind === 'tool-result'
+          && timing !== undefined && timing.active !== undefined && timing.active.since > block.time
         // A call in flight is running whatever the catalog says: a stale join
         // must never make a pending call look finished.
         // A failed call wins over a stale active timing: the row must not spin forever.
-        const running = !failed && (callRunning || childRunning)
+        const running = !failed && (callRunning || (childRunning && !laterRun))
         const now = useNow(running)
-        const elapsed = callRunning && !childRunning
-          ? Math.max(0, now - (block ? block.time : now))
-          : timing !== undefined
-            ? childRunning && timing.active
-              ? timing.settledMs + Math.max(0, now - timing.active.since)
-              : timing.settledMs
-            : entry !== undefined && childRunning
-              ? Math.max(0, now - (entry.createdAt ?? now))
-              : block && block.kind === 'tool-result'
-                ? (block.callTime != null ? Math.max(0, block.time - block.callTime) : 0)
-                : Math.max(0, now - (block ? block.time : now))
+        const elapsed = laterRun
+          ? (block.callTime != null ? Math.max(0, block.time - block.callTime) : 0)
+          : callRunning && !childRunning
+            ? Math.max(0, now - (block ? block.time : now))
+            : timing !== undefined
+              ? childRunning && timing.active
+                ? timing.settledMs + Math.max(0, now - timing.active.since)
+                : timing.settledMs
+              : entry !== undefined && childRunning
+                ? Math.max(0, now - (entry.createdAt ?? now))
+                : block && block.kind === 'tool-result'
+                  ? (block.callTime != null ? Math.max(0, block.time - block.callTime) : 0)
+                  : Math.max(0, now - (block ? block.time : now))
         const shownElapsed = Number.isFinite(elapsed) ? elapsed : 0
         const stopped = Boolean(timing && !childRunning && timing.lastTurnCompleted === false)
         // A child that is idle between turns is not running: it renders as
@@ -415,7 +426,7 @@ window.__ModuleLoader__.load({
         const details = []
         if (description) {
           details.push(h('div', { className: 'dsc-row', key: 'task' },
-            h('span', { className: 'dsc-label' }, translate('task')),
+            h('span', { className: 'dsc-label' }, translate(pinging ? 'message' : 'task')),
             h('span', { className: 'dsc-value' }, description),
           ))
         }
@@ -510,6 +521,14 @@ window.__ModuleLoader__.load({
         ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({
           name: 'tool.call.toolview',
           key: 'subagent_fork',
+          priority: -1,
+          locale: NS,
+        }, Card))
+        // A ping to an existing agent gets its own card, so continued work is
+        // visible at the bottom of the chat instead of only on the spawn card.
+        ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({
+          name: 'tool.call.toolview',
+          key: 'send_message',
           priority: -1,
           locale: NS,
         }, Card))

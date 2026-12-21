@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.2 - 2026-12-21
+
+- A ping to an existing agent (`send_message`) gets its own card at the bottom
+  of the chat: the target agent's name, the message, and a live state while
+  that agent works, instead of only the spawn card above.
+- A spawn card stops tracking the child once its own call settled: later turns
+  started by a ping belong to the ping's card and no longer make the old card
+  spin.
+
 ## 0.2.1 - 2026-12-21
 
 - Repeated runs of the same agent keep their own card. The card now binds to the
