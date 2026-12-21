@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.1 - 2026-12-21
+
+- Repeated runs of the same agent keep their own card. The card now binds to the
+  catalog entry created nearest to its call instead of the last entry with that
+  name, and the result metadata outranks the argument name once a call settles.
+- A call in flight always reads as running with a live timer, even when its
+  catalog join is stale or missing, so a pending subagent is never shown as
+  finished.
+
 ## 0.2.0 - 2026-12-21
 
 First public release.

@@ -319,9 +319,20 @@ window.__ModuleLoader__.load({
           : []
         const resultName = metaName(block)
         // The Host names a child by its full path from the root, while the
-        // parent catalog stores only the sibling-local segment.
-        const rawName = argName ?? resultName
+        // parent catalog stores only the sibling-local segment. The result
+        // metadata is authoritative: an argument name can be stale when a
+        // name is reused or uniquified.
+        const rawName = resultName ?? argName
         const named = typeof rawName === 'string' ? rawName.split('/').pop() : rawName
+        const callTime = block && typeof block.time === 'number' ? block.time : undefined
+        // A name can be reused across runs, so several catalog entries may
+        // share it: bind to the entry created nearest to this call, not the last.
+        const nearestToCall = (items) => items.reduce((best, item) => {
+          if (best === undefined) return item
+          const distance = Math.abs((item.createdAt ?? 0) - (callTime ?? 0))
+          const bestDistance = Math.abs((best.createdAt ?? 0) - (callTime ?? 0))
+          return distance < bestDistance ? item : best
+        }, undefined)
         // Name is the only stable join: child names are unique among siblings,
         // and the single-entry fallback could bind an unrelated child.
         const byName = named !== undefined ? catalog.filter(item => item.name === named) : []
@@ -329,7 +340,7 @@ window.__ModuleLoader__.load({
         // the task description, and only an unambiguous match is trusted.
         const byLabel = description !== undefined ? catalog.filter(item => item.label === description) : []
         const entry = byName.length > 0
-          ? byName[byName.length - 1]
+          ? nearestToCall(byName)
           : byLabel.length === 1
             ? byLabel[0]
             : undefined
@@ -347,18 +358,22 @@ window.__ModuleLoader__.load({
           && ((child && child.running === true) || Boolean(timing && timing.active))
         const failed = Boolean(block && block.kind === 'tool-result' && block.isError)
         const callRunning = !block || block.kind !== 'tool-result'
+        // A call in flight is running whatever the catalog says: a stale join
+        // must never make a pending call look finished.
         // A failed call wins over a stale active timing: the row must not spin forever.
-        const running = !failed && (entry !== undefined ? childRunning : callRunning)
+        const running = !failed && (callRunning || childRunning)
         const now = useNow(running)
-        const elapsed = timing !== undefined
-          ? childRunning && timing.active
-            ? timing.settledMs + Math.max(0, now - timing.active.since)
-            : timing.settledMs
-          : entry !== undefined && childRunning
-            ? Math.max(0, now - (entry.createdAt ?? now))
-            : block && block.kind === 'tool-result'
-              ? (block.callTime != null ? Math.max(0, block.time - block.callTime) : 0)
-              : Math.max(0, now - (block ? block.time : now))
+        const elapsed = callRunning && !childRunning
+          ? Math.max(0, now - (block ? block.time : now))
+          : timing !== undefined
+            ? childRunning && timing.active
+              ? timing.settledMs + Math.max(0, now - timing.active.since)
+              : timing.settledMs
+            : entry !== undefined && childRunning
+              ? Math.max(0, now - (entry.createdAt ?? now))
+              : block && block.kind === 'tool-result'
+                ? (block.callTime != null ? Math.max(0, block.time - block.callTime) : 0)
+                : Math.max(0, now - (block ? block.time : now))
         const shownElapsed = Number.isFinite(elapsed) ? elapsed : 0
         const stopped = Boolean(timing && !childRunning && timing.lastTurnCompleted === false)
         // A child that is idle between turns is not running: it renders as

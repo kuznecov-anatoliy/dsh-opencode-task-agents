@@ -1,6 +1,6 @@
 {
   "name": "dsh-opencode-task-agents",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "type": "module",
   "description": "opencode-style subagent organization for DeepSeek Harness in one plugin: markdown agent definitions, a task tool that names them with descriptions, a parent that waits for the result, and inline subagent cards in the chat.",
   "license": "MIT",
