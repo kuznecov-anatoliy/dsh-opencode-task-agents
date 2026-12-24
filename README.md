@@ -45,11 +45,19 @@ apart, and one install covers both the logic and the look.
 
 Install it as a bundle in your DSH profile.
 
+From npm:
+
+```json
+"dependencies": {
+  "dsh-opencode-task-agents": "^0.2.3"
+}
+```
+
 From GitHub:
 
 ```json
 "dependencies": {
-  "dsh-opencode-task-agents": "git+https://github.com/kuznecov-anatoliy/dsh-opencode-task-agents.git#v0.2.0"
+  "dsh-opencode-task-agents": "git+https://github.com/kuznecov-anatoliy/dsh-opencode-task-agents.git#v0.2.3"
 }
 ```
 
