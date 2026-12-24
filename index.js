@@ -10,6 +10,11 @@
  * The agent body is prepended to the task prompt: DSH subagents inherit the
  * parent's preset, so the definition shapes the instruction rather than a
  * separate system prompt.
+ *
+ * A child inherits the parent's LLM route unless the Host's "Default Subagent
+ * model" setting names another one. That setting is owned by DSH's
+ * `subagentModelSelection` service and is shared with the built-in subagent
+ * tools, so choosing it in Settings applies to `task` agents too.
  */
 import { readFileSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -238,6 +243,8 @@ export function apply(ctx, config) {
           kind: { type: 'string', const: 'activation', required: true },
           agent: { type: 'string', required: true },
           name: { type: 'string', required: true },
+          provider: { type: 'string' },
+          model: { type: 'string' },
         },
       },
       render: (_args, value) => [{ type: 'text', text: `started agent ${value.name} (${value.agent})` }],
@@ -252,17 +259,42 @@ export function apply(ctx, config) {
       if (agent === undefined) {
         throw new Error(`unknown agent "${args.subagent_type}". Available agents: ${agents.map(entry => entry.name).join(', ')}`)
       }
+      // The Host setting "Default Subagent model": undefined means inherit the
+      // parent route. Read it per call so a Settings edit applies immediately.
+      const modelRoute = ctx.get('subagentModelSelection')?.defaultRoute()
+      if (modelRoute !== undefined) {
+        const llm = ctx.get('llm')
+        if (llm === undefined) throw new Error(`${toolName}: cannot resolve the subagent model route because the llm service is unavailable`)
+        await llm.resolveCallConfig({ provider: modelRoute.provider, model: modelRoute.model }, exec.signal)
+        exec.signal.throwIfAborted()
+      }
+      // Report the effective route so the chat card can show which LLM the
+      // child uses, including the inherited parent route when no default is set.
+      const parentRoute = modelRoute ?? parent.model?.current?.() ?? parent.options ?? {}
+      const routeFields = {
+        ...(typeof parentRoute.provider === 'string' && parentRoute.provider ? { provider: parentRoute.provider } : {}),
+        ...(typeof parentRoute.model === 'string' && parentRoute.model ? { model: parentRoute.model } : {}),
+      }
       const started = await ctx.subagents.startActivation({
         provider: 'spawn',
         label: args.description,
         ...(args.name === undefined ? {} : { name: args.name }),
         prompt: [{ type: 'text', text: `${agent.body}\n\n---\n\n## TASK\n\n${args.prompt}` }],
         parent,
+        // Like DSH's own delegation tools, an explicit default model drops the
+        // parent's reasoning effort so the selected model uses its own default.
+        ...(modelRoute === undefined ? {} : {
+          agentOptions: {
+            provider: modelRoute.provider,
+            model: modelRoute.model,
+            reasoningEffort: undefined,
+          },
+        }),
         signal: exec.signal,
         delivery: 'parent',
       })
       if (wait) await settleChild(ctx, started.name, exec, maxWaitMs, waitForDescendants)
-      return { kind: 'activation', agent: agent.name, name: started.name }
+      return { kind: 'activation', agent: agent.name, name: started.name, ...routeFields }
     },
   })
   ctx.effect(() => ctx.tools.register(definition))

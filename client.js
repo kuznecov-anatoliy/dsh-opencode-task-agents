@@ -84,6 +84,18 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * Read one string field from the call result metadata.
+     * @param {unknown} block - tool call block.
+     * @param {string} key - metadata field name.
+     * @returns {string | undefined} recorded value.
+     */
+    function metaText(block, key) {
+      const meta = block && block.meta
+      const value = meta && typeof meta === 'object' ? meta[key] : undefined
+      return typeof value === 'string' && value.trim() ? value.trim() : undefined
+    }
+
+    /**
      * Concatenate the text blocks of a recorded result.
      * @param {unknown} content - result content blocks.
      * @returns {string} joined text.
@@ -314,8 +326,11 @@ window.__ModuleLoader__.load({
         const preset = textArg(args, 'agent_preset') ?? textArg(args, 'subagent_type')
         const prompt = textArg(args, 'prompt') ?? textArg(args, 'message') ?? ''
         const description = textArg(args, 'description') ?? firstLine(prompt)
-        const provider = textArg(args, 'provider')
-        const model = textArg(args, 'model')
+        // `task` resolves its route in the Host (the global Default Subagent
+        // model setting or parent inheritance) and reports it in result meta;
+        // built-in calls carry the requested route in their arguments.
+        const provider = textArg(args, 'provider') ?? metaText(block, 'provider')
+        const model = textArg(args, 'model') ?? metaText(block, 'model')
         const route = [provider, model].filter(Boolean).join(' / ')
         const catalog = list && sessionId && list.projectionsBySession
           ? (list.projectionsBySession[sessionId]?.values?.subagentCatalog ?? [])

@@ -16,6 +16,10 @@ uses - so the same agents work in both tools.
 - Registers one `task` tool whose `subagent_type` parameter lists every agent
   with its name and description.
 - Prepends the agent body to the task prompt and starts a DSH subagent.
+- Uses the model chosen in DSH Settings (**Plugins -> Subagent -> Default
+  Subagent model**) for the child. With the default choice ("Same as parent
+  agent") the child inherits the parent's model; picking another route in
+  Settings applies to every `task` child from the next call on.
 - Waits for the child (and optionally its descendants) before the parent
   continues, like opencode's `task` tool.
 - Wraps plain `subagent` calls with the same wait, so every delegation level
@@ -60,6 +64,28 @@ From a local checkout:
 ```
 
 then add `dsh-opencode-task-agents` to `dsh.profile.bundles` and restart DSH.
+
+## Model selection
+
+The child's LLM is a DSH setting, not part of the agent markdown file. Open
+DSH Settings and go to **Plugins -> Subagent -> Default Subagent model**:
+
+- **Same as parent agent** (the default, i.e. no saved route) - every child
+  inherits the parent's provider and model;
+- any other model from the list - `task` children started from now on use that
+  provider and model. The value is read on every call, so a saved change
+  applies immediately, without restarting DSH.
+
+`reasoning_effort` follows the same rule as DSH's built-in `subagent`: when the
+saved default model differs from the parent route, the parent's effort is
+cleared and the selected model's default effort is used. The plugin does not
+restrict the list of models; DSH's own Subagent settings page decides which
+routes are offered. If the Host service `subagentModelSelection` is not
+mounted, inheritance from the parent is used.
+
+The effective route is recorded in the `task` result metadata and shown in the
+card's expanded details (`Model`), both when it was inherited from the parent
+and when it came from the saved Default Subagent model setting.
 
 ## Agent discovery
 

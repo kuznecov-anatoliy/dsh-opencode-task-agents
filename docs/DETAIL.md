@@ -12,8 +12,11 @@ with an OpenCode-style card in the conversation:
 - a click (or Enter/Space) that opens the child session, like the row in the
   subagent panel; an external child without a local session keeps the inline
   expansion instead,
-- a chevron that expands the body with the full task, the prompt, the requested
-  model route, the result or error, and the child session id.
+- a chevron that expands the body with the full task, the prompt, the model
+  route, the result or error, and the child session id. For built-in calls the
+  route comes from the call arguments; for `task` it comes from the result
+  metadata, so it shows the effective model even when the child inherited the
+  parent route or took the saved Default Subagent model.
 
 The card reads the parent session's `subagentCatalog` projection to match the
 call to its child session, and the child's `subagentTiming` projection for the

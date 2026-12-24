@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.3 - 2026-12-24
+
+- `task` children now follow DSH's global **Default Subagent model** setting
+  (**Plugins -> Subagent** in Settings): with no saved route they inherit the
+  parent's provider and model, and another saved route is applied to the next
+  `task` launch. The route is read from the Host's `subagentModelSelection`
+  service on every call and preflighted through the live LLM runtime, matching
+  the built-in `subagent` tool. An explicit default route clears the parent's
+  reasoning effort so the selected model resolves its own default.
+
 ## 0.2.2 - 2026-12-21
 
 - A ping to an existing agent (`send_message`) gets its own card at the bottom
